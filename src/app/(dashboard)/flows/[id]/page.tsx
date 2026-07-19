@@ -84,5 +84,14 @@ export default function FlowEditorPage() {
     );
   }
 
-  return <FlowEditorShell initialFlow={flow} initialNodes={nodes} />;
+  // The dashboard main tag has `overflow-y-auto` which means h-full in
+  // children resolves to content-height, not viewport-height — so the
+  // canvas flex-1 has nothing to grow into. We bust out of the main
+  // padding with negative margin and pin height to 100dvh minus the
+  // header (h-14 = 56 px) so the FlowEditorShell flex chain works correctly.
+  return (
+    <div className="-m-4 sm:-m-6 flex min-h-0 flex-col overflow-hidden" style={{ height: "calc(100dvh - 56px)" }}>
+      <FlowEditorShell initialFlow={flow} initialNodes={nodes} />
+    </div>
+  );
 }

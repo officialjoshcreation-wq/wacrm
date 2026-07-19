@@ -27,9 +27,9 @@ export async function POST(request: Request) {
     }
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic') {
+    if (!['openai', 'anthropic', 'google', 'groq', 'deepseek', 'openrouter', 'ollama'].includes(provider)) {
       return NextResponse.json(
-        { error: 'provider must be "openai" or "anthropic"' },
+        { error: 'provider must be a valid supported option' },
         { status: 400 },
       )
     }
@@ -72,6 +72,16 @@ export async function POST(request: Request) {
         autoReplyEnabled: false,
         autoReplyMaxPerConversation: 3,
         embeddingsApiKey: null,
+        temperature: 0.7,
+        maxTokens: 1024,
+        memoryLength: 10,
+        confidenceThreshold: 0.6,
+        fallbackBehavior: 'handoff',
+        timeoutMs: 30000,
+        retryCount: 2,
+        rateLimitPerMinute: 60,
+        loggingEnabled: true,
+        promptVersion: 1,
       })
     } catch (err) {
       if (err instanceof AiError) {

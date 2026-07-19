@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff, Sliders } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
@@ -34,11 +34,21 @@ const MASKED_KEY = '••••••••••••••••';
 const PROVIDER_LABEL: Record<AiProvider, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
+  google: 'Google Gemini',
+  groq: 'Groq',
+  deepseek: 'DeepSeek',
+  openrouter: 'OpenRouter',
+  ollama: 'Ollama (Local)',
 };
 
 const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
+  google: 'AIzaSy...',
+  groq: 'gsk_...',
+  deepseek: 'sk-...',
+  openrouter: 'sk-or-v1-...',
+  ollama: 'http://localhost:11434 (leave blank for local default)',
 };
 
 export function AiConfig() {
@@ -65,10 +75,19 @@ export function AiConfig() {
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
   const [maxPerConversation, setMaxPerConversation] = useState(3);
 
-  // Guard keyed on the account (not a bare boolean) so an in-place
-  // account switch — ownership transfer, multi-account membership —
-  // refetches instead of showing the previous account's config. Mirrors
-  // the loadedAccountIdRef pattern in whatsapp-config.tsx.
+  // Advanced settings states
+  const [temperature, setTemperature] = useState(0.7);
+  const [maxTokens, setMaxTokens] = useState(1024);
+  const [memoryLength, setMemoryLength] = useState(10);
+  const [confidenceThreshold, setConfidenceThreshold] = useState(0.6);
+  const [fallbackBehavior, setFallbackBehavior] = useState('handoff');
+  const [timeoutMs, setTimeoutMs] = useState(30000);
+  const [retryCount, setRetryCount] = useState(2);
+  const [rateLimitPerMinute, setRateLimitPerMinute] = useState(60);
+  const [loggingEnabled, setLoggingEnabled] = useState(true);
+  const [notificationPhone, setNotificationPhone] = useState('');
+  const [preferredLanguage, setPreferredLanguage] = useState('auto');
+
   const loadedAccountIdRef = useRef<string | null>(null);
 
   const fetchConfig = useCallback(async () => {
@@ -94,6 +113,19 @@ export function AiConfig() {
         setHasStoredEmbeddingsKey(Boolean(data.has_embeddings_key));
         setEmbeddingsKey(data.has_embeddings_key ? MASKED_KEY : '');
         setEmbeddingsKeyEdited(false);
+
+        // Load advanced settings
+        setTemperature(data.temperature ?? 0.7);
+        setMaxTokens(data.max_tokens ?? 1024);
+        setMemoryLength(data.memory_length ?? 10);
+        setConfidenceThreshold(data.confidence_threshold ?? 0.6);
+        setFallbackBehavior(data.fallback_behavior ?? 'handoff');
+        setTimeoutMs(data.timeout_ms ?? 30000);
+        setRetryCount(data.retry_count ?? 2);
+        setRateLimitPerMinute(data.rate_limit_per_minute ?? 60);
+        setLoggingEnabled(data.logging_enabled !== false);
+        setNotificationPhone(data.notification_phone ?? '');
+        setPreferredLanguage(data.preferred_language ?? 'auto');
       }
     } catch {
       toast.error('Failed to load AI configuration');
@@ -108,20 +140,22 @@ export function AiConfig() {
     void fetchConfig();
   }, [accountId, fetchConfig]);
 
-  // Swap the model default when the provider changes, unless the user
-  // typed a custom model.
   const handleProviderChange = (next: AiProvider) => {
     setProvider(next);
     const isDefaultModel =
       model === AI_PROVIDER_DEFAULT_MODEL.openai ||
       model === AI_PROVIDER_DEFAULT_MODEL.anthropic ||
+      model === AI_PROVIDER_DEFAULT_MODEL.google ||
+      model === AI_PROVIDER_DEFAULT_MODEL.groq ||
+      model === AI_PROVIDER_DEFAULT_MODEL.deepseek ||
+      model === AI_PROVIDER_DEFAULT_MODEL.openrouter ||
+      model === AI_PROVIDER_DEFAULT_MODEL.ollama ||
       model.trim() === '';
     if (isDefaultModel) setModel(AI_PROVIDER_DEFAULT_MODEL[next]);
   };
 
   const keyPayload = () => (keyEdited ? apiKey.trim() : undefined);
 
-  // undefined = leave unchanged; '' typed = null (clear); text = set.
   const embeddingsKeyPayload = () =>
     embeddingsKeyEdited ? embeddingsKey.trim() || null : undefined;
 
@@ -134,6 +168,17 @@ export function AiConfig() {
     is_active: isActive,
     auto_reply_enabled: autoReplyEnabled,
     auto_reply_max_per_conversation: maxPerConversation,
+    temperature,
+    max_tokens: maxTokens,
+    memory_length: memoryLength,
+    confidence_threshold: confidenceThreshold,
+    fallback_behavior: fallbackBehavior,
+    timeout_ms: timeoutMs,
+    retry_count: retryCount,
+    rate_limit_per_minute: rateLimitPerMinute,
+    logging_enabled: loggingEnabled,
+    notification_phone: notificationPhone.trim() || null,
+    preferred_language: preferredLanguage,
   });
 
   const handleTest = async () => {
@@ -201,6 +246,8 @@ export function AiConfig() {
         setIsActive(false);
         setAutoReplyEnabled(false);
         setSystemPrompt('');
+        setNotificationPhone('');
+        setPreferredLanguage('auto');
       } else {
         const data = await res.json();
         toast.error(data.error ?? 'Failed to remove.');
@@ -226,7 +273,7 @@ export function AiConfig() {
     <div>
       <SettingsPanelHead
         title="Agent setup"
-        description="Bring your own OpenAI or Anthropic key. wacrm calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground."
+        description="Bring your own AI model keys. wacrm calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground."
       />
 
       {!canEdit && (
@@ -260,9 +307,12 @@ export function AiConfig() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="openai">{PROVIDER_LABEL.openai}</SelectItem>
-                    <SelectItem value="anthropic">
-                      {PROVIDER_LABEL.anthropic}
-                    </SelectItem>
+                    <SelectItem value="anthropic">{PROVIDER_LABEL.anthropic}</SelectItem>
+                    <SelectItem value="google">{PROVIDER_LABEL.google}</SelectItem>
+                    <SelectItem value="groq">{PROVIDER_LABEL.groq}</SelectItem>
+                    <SelectItem value="deepseek">{PROVIDER_LABEL.deepseek}</SelectItem>
+                    <SelectItem value="openrouter">{PROVIDER_LABEL.openrouter}</SelectItem>
+                    <SelectItem value="ollama">{PROVIDER_LABEL.ollama}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -280,7 +330,7 @@ export function AiConfig() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="ai-key">API key</Label>
+              <Label htmlFor="ai-key">{provider === 'ollama' ? 'Local Host Address' : 'API key'}</Label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <Input
@@ -324,7 +374,7 @@ export function AiConfig() {
                   ) : (
                     <CheckCircle2 className="mr-2 h-4 w-4" />
                   )}
-                  Test key
+                  Test connection
                 </Button>
               </div>
             </div>
@@ -442,6 +492,181 @@ export function AiConfig() {
                 }
                 disabled={disabled || !autoReplyEnabled}
                 className="w-20"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Advanced settings panel card */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Sliders className="h-4 w-4 text-primary" /> Advanced Settings
+            </CardTitle>
+            <CardDescription>
+              Fine-tune the model parameters, retry logic, timeouts, and logging settings.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="ai-temp">Temperature (0.0 to 1.0)</Label>
+                <Input
+                  id="ai-temp"
+                  type="number"
+                  step="0.1"
+                  min="0.0"
+                  max="1.0"
+                  value={temperature}
+                  onChange={(e) => setTemperature(parseFloat(e.target.value) || 0.7)}
+                  disabled={disabled}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-max-tokens">Max Output Tokens</Label>
+                <Input
+                  id="ai-max-tokens"
+                  type="number"
+                  min={1}
+                  value={maxTokens}
+                  onChange={(e) => setMaxTokens(parseInt(e.target.value) || 1024)}
+                  disabled={disabled}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-mem-len">Conversation Memory Length</Label>
+                <Input
+                  id="ai-mem-len"
+                  type="number"
+                  min={1}
+                  value={memoryLength}
+                  onChange={(e) => setMemoryLength(parseInt(e.target.value) || 10)}
+                  disabled={disabled}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-conf-threshold">Confidence Threshold (0.0 to 1.0)</Label>
+                <Input
+                  id="ai-conf-threshold"
+                  type="number"
+                  step="0.1"
+                  min="0.0"
+                  max="1.0"
+                  value={confidenceThreshold}
+                  onChange={(e) => setConfidenceThreshold(parseFloat(e.target.value) || 0.6)}
+                  disabled={disabled}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-timeout">Timeout (milliseconds)</Label>
+                <Input
+                  id="ai-timeout"
+                  type="number"
+                  min={1000}
+                  value={timeoutMs}
+                  onChange={(e) => setTimeoutMs(parseInt(e.target.value) || 30000)}
+                  disabled={disabled}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-retries">Retry Count</Label>
+                <Input
+                  id="ai-retries"
+                  type="number"
+                  min={0}
+                  value={retryCount}
+                  onChange={(e) => setRetryCount(parseInt(e.target.value) || 2)}
+                  disabled={disabled}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-rate-limit">Rate Limit (req/min)</Label>
+                <Input
+                  id="ai-rate-limit"
+                  type="number"
+                  min={1}
+                  value={rateLimitPerMinute}
+                  onChange={(e) => setRateLimitPerMinute(parseInt(e.target.value) || 60)}
+                  disabled={disabled}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-fallback">Fallback Behavior</Label>
+                <Select
+                  value={fallbackBehavior}
+                  onValueChange={setFallbackBehavior}
+                  disabled={disabled}
+                >
+                  <SelectTrigger id="ai-fallback">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="handoff">Human Handoff</SelectItem>
+                    <SelectItem value="reply_error">Error Message</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-preferred-lang">Preferred Bot Language</Label>
+                <Select
+                  value={preferredLanguage}
+                  onValueChange={setPreferredLanguage}
+                  disabled={disabled}
+                >
+                  <SelectTrigger id="ai-preferred-lang">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto-detect (User's language)</SelectItem>
+                    <SelectItem value="en">English</SelectItem>
+                    <SelectItem value="hi">Hindi (हिन्दी)</SelectItem>
+                    <SelectItem value="mr">Marathi (मराठी)</SelectItem>
+                    <SelectItem value="hinglish">Hinglish (Hindi in Latin script)</SelectItem>
+                    <SelectItem value="te">Telugu (తెలుగు)</SelectItem>
+                    <SelectItem value="ta">Tamil (தமிழ்)</SelectItem>
+                    <SelectItem value="gu">Gujarati (ગુજરાती)</SelectItem>
+                    <SelectItem value="kn">Kannada (ಕನ್ನಡ)</SelectItem>
+                    <SelectItem value="bn">Bengali (বাংলা)</SelectItem>
+                    <SelectItem value="ml">Malayalam (മലയാളം)</SelectItem>
+                    <SelectItem value="pa">Punjabi (ਪੰਜਾਬੀ)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-notif-phone">Notification Phone Number</Label>
+                <Input
+                  id="ai-notif-phone"
+                  type="text"
+                  placeholder="e.g. +919876543210"
+                  value={notificationPhone}
+                  onChange={(e) => setNotificationPhone(e.target.value)}
+                  disabled={disabled}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 rounded-md border border-border p-3">
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  Enable Logging & Analytics
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Record response latency, token usage, confidence scores, and intents in analytics logs.
+                </p>
+              </div>
+              <Switch
+                checked={loggingEnabled}
+                onCheckedChange={setLoggingEnabled}
+                disabled={disabled}
               />
             </div>
           </CardContent>

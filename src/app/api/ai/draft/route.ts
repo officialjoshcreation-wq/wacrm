@@ -100,6 +100,7 @@ export async function POST(request: Request) {
       userPrompt: config.systemPrompt,
       mode: 'draft',
       knowledge,
+      preferredLanguage: config.preferredLanguage,
     })
 
     const { text } = await generateReply({ config, systemPrompt, messages })

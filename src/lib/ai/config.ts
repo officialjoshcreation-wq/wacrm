@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt } from '@/lib/whatsapp/encryption'
-import type { AiConfig } from './types'
+import type { AiConfig, AiProvider } from './types'
 
 interface AiConfigRow {
-  provider: 'openai' | 'anthropic'
+  provider: AiProvider
   model: string
   api_key: string
   system_prompt: string | null
@@ -11,10 +11,25 @@ interface AiConfigRow {
   auto_reply_enabled: boolean
   auto_reply_max_per_conversation: number
   embeddings_api_key: string | null
+
+  // Extended columns
+  temperature: number
+  max_tokens: number
+  memory_length: number
+  confidence_threshold: number
+  fallback_behavior: string
+  timeout_ms: number
+  retry_count: number
+  rate_limit_per_minute: number
+  logging_enabled: boolean
+  prompt_version: number
+  notification_phone: string | null
+  preferred_language: string | null
 }
 
 const CONFIG_COLUMNS =
-  'provider, model, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, embeddings_api_key'
+  'provider, model, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, embeddings_api_key, ' +
+  'temperature, max_tokens, memory_length, confidence_threshold, fallback_behavior, timeout_ms, retry_count, rate_limit_per_minute, logging_enabled, prompt_version, notification_phone, preferred_language'
 
 /**
  * Load and decrypt the account's AI config for *use* (draft or
@@ -62,7 +77,7 @@ export async function loadAiConfig(
       // Not silent — a rotated/mismatched ENCRYPTION_KEY here means
       // semantic search quietly stops working, so leave a breadcrumb.
       console.error(
-        `[ai config] embeddings key for account ${accountId} could not be decrypted — check ENCRYPTION_KEY; semantic search is disabled until it is re-entered.`,
+          `[ai config] embeddings key for account ${accountId} could not be decrypted — check ENCRYPTION_KEY; semantic search is disabled until it is re-entered.`,
       )
       embeddingsApiKey = null
     }
@@ -77,6 +92,20 @@ export async function loadAiConfig(
     autoReplyEnabled: row.auto_reply_enabled,
     autoReplyMaxPerConversation: row.auto_reply_max_per_conversation,
     embeddingsApiKey,
+
+    // Extended settings mapping
+    temperature: row.temperature ?? 0.7,
+    maxTokens: row.max_tokens ?? 1024,
+    memoryLength: row.memory_length ?? 10,
+    confidenceThreshold: row.confidence_threshold ?? 0.6,
+    fallbackBehavior: row.fallback_behavior ?? 'handoff',
+    timeoutMs: row.timeout_ms ?? 30000,
+    retryCount: row.retry_count ?? 2,
+    rateLimitPerMinute: row.rate_limit_per_minute ?? 60,
+    loggingEnabled: row.logging_enabled !== false,
+    promptVersion: row.prompt_version ?? 1,
+    notificationPhone: row.notification_phone,
+    preferredLanguage: row.preferred_language ?? 'auto',
   }
 }
 

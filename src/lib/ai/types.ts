@@ -6,7 +6,14 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
-export type AiProvider = 'openai' | 'anthropic'
+export type AiProvider =
+  | 'openai'
+  | 'anthropic'
+  | 'google'
+  | 'groq'
+  | 'deepseek'
+  | 'openrouter'
+  | 'ollama'
 
 /**
  * Account AI setup, decrypted and ready to use. Produced by
@@ -25,6 +32,20 @@ export interface AiConfig {
    *  knowledge base is embedded and semantic retrieval turns on; when
    *  null, retrieval falls back to lexical full-text search. */
   embeddingsApiKey: string | null
+
+  // Extended Settings
+  temperature: number
+  maxTokens: number
+  memoryLength: number
+  confidenceThreshold: number
+  fallbackBehavior: string
+  timeoutMs: number
+  retryCount: number
+  rateLimitPerMinute: number
+  loggingEnabled: boolean
+  promptVersion: number
+  notificationPhone?: string | null
+  preferredLanguage?: string | null
 }
 
 /** A single conversation turn in the shape both providers accept. */
@@ -39,6 +60,11 @@ export interface GenerateResult {
   text: string
   /** True when the model asked to hand off to a human (auto-reply mode). */
   handoff: boolean
+  handoffReason?: string
+  confidence?: number
+  intent?: string
+  language?: string
+  leadInfo?: Record<string, string>
 }
 
 /**

@@ -92,15 +92,26 @@ export function FlowEditorShell({ initialFlow, initialNodes }: Props) {
 
   return (
     <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes}>
-      <div className="flex h-full min-h-0 flex-col">
+      {/*
+        Grid layout: header rows are auto-sized, canvas row takes 1fr
+        (all remaining space), validation bar is auto. This is more
+        reliable than flex-col + flex-1 when the parent scroll container
+        doesn't have a defined pixel height (the dashboard main tag uses
+        overflow-y-auto which breaks the h-full → flex chain).
+      */}
+      <div
+        className="grid min-h-0"
+        style={{
+          gridTemplateRows: "auto auto 1fr auto",
+          height: "100%",
+        }}
+      >
+        {/* Row 0 — toolbar */}
         <EditorHeader />
 
-        {/* ---- mode row: view toggle + node-type legend ----
-            Omitted entirely on mobile (canvas is unavailable there and
-            the legend is lg-only), so there's no empty band above the
-            stage on small screens. */}
-        {!isMobile && (
-          <div className="flex items-center gap-4 px-6 py-3.5">
+        {/* Row 1 — view toggle + legend (desktop only) */}
+        {!isMobile ? (
+          <div className="flex items-center gap-4 px-6 py-3">
             <div
               role="group"
               aria-label="Editor view"
@@ -134,10 +145,12 @@ export function FlowEditorShell({ initialFlow, initialNodes }: Props) {
               ))}
             </div>
           </div>
+        ) : (
+          <div />
         )}
 
-        {/* ---- stage: the active view, owning its own overflow ---- */}
-        <div className="relative mx-6 min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-card-2">
+        {/* Row 2 — canvas / list stage (takes ALL remaining height via 1fr) */}
+        <div className="relative mx-6 min-h-0 overflow-hidden rounded-xl border border-border bg-card-2">
           {effectiveView === "canvas" ? (
             <FlowCanvas />
           ) : (
@@ -147,13 +160,14 @@ export function FlowEditorShell({ initialFlow, initialNodes }: Props) {
           )}
         </div>
 
-        {/* ---- validation / activate-readiness bar ---- */}
+        {/* Row 3 — validation bar (collapsible, never grows the layout) */}
         <div className="px-6 pb-5 pt-3">
           <ValidationPanel />
         </div>
       </div>
     </FlowEditorProvider>
   );
+
 }
 
 /**

@@ -27,10 +27,9 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from('ai_configs')
-      // `api_key` is selected only to derive `has_key` — it is stripped
-      // out below and never returned to the client.
       .select(
-        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, api_key, embeddings_api_key',
+        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, api_key, embeddings_api_key, ' +
+        'temperature, max_tokens, memory_length, confidence_threshold, fallback_behavior, timeout_ms, retry_count, rate_limit_per_minute, logging_enabled, prompt_version, notification_phone, preferred_language',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -78,8 +77,8 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object') return bad('Invalid request body')
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic') {
-      return bad('provider must be "openai" or "anthropic"')
+    if (!['openai', 'anthropic', 'google', 'groq', 'deepseek', 'openrouter', 'ollama'].includes(provider)) {
+      return bad('provider must be a valid supported option')
     }
     const model = typeof body.model === 'string' ? body.model.trim() : ''
     if (!model) return bad('model is required')
@@ -95,7 +94,25 @@ export async function POST(request: Request) {
     if (!Number.isFinite(maxPer)) maxPer = 3
     maxPer = Math.min(20, Math.max(1, Math.floor(maxPer)))
 
+    // Advanced settings
+    const temperature = typeof body.temperature === 'number' ? body.temperature : 0.7
+    const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : 1024
+    const memoryLength = typeof body.memory_length === 'number' ? body.memory_length : 10
+    const confidenceThreshold = typeof body.confidence_threshold === 'number' ? body.confidence_threshold : 0.6
+    const fallbackBehavior = typeof body.fallback_behavior === 'string' ? body.fallback_behavior : 'handoff'
+    const timeoutMs = typeof body.timeout_ms === 'number' ? body.timeout_ms : 30000
+    const retryCount = typeof body.retry_count === 'number' ? body.retry_count : 2
+    const rateLimitPerMinute = typeof body.rate_limit_per_minute === 'number' ? body.rate_limit_per_minute : 60
+    const loggingEnabled = body.logging_enabled !== false
+
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
+    const notificationPhone = typeof body.notification_phone === 'string' ? body.notification_phone.trim() : null
+    const preferredLanguage = typeof body.preferred_language === 'string' ? body.preferred_language.trim() : 'auto'
+
+    const SUPPORTED_LANGUAGES = ['auto', 'en', 'hi', 'mr', 'hinglish', 'te', 'ta', 'gu', 'kn', 'bn', 'ml', 'pa']
+    if (!SUPPORTED_LANGUAGES.includes(preferredLanguage)) {
+      return bad('preferred_language is invalid')
+    }
 
     // Embeddings key (optional, for semantic KB search): a non-empty
     // string sets/replaces it; an explicit null clears it; absent leaves
@@ -147,6 +164,18 @@ export async function POST(request: Request) {
           autoReplyEnabled,
           autoReplyMaxPerConversation: maxPer,
           embeddingsApiKey: null,
+          temperature,
+          maxTokens,
+          memoryLength,
+          confidenceThreshold,
+          fallbackBehavior,
+          timeoutMs,
+          retryCount,
+          rateLimitPerMinute,
+          loggingEnabled,
+          promptVersion: 1,
+          notificationPhone,
+          preferredLanguage,
         })
       } catch (err) {
         if (err instanceof AiError) {
@@ -185,6 +214,17 @@ export async function POST(request: Request) {
       is_active: isActive,
       auto_reply_enabled: autoReplyEnabled,
       auto_reply_max_per_conversation: maxPer,
+      temperature,
+      max_tokens: maxTokens,
+      memory_length: memoryLength,
+      confidence_threshold: confidenceThreshold,
+      fallback_behavior: fallbackBehavior,
+      timeout_ms: timeoutMs,
+      retry_count: retryCount,
+      rate_limit_per_minute: rateLimitPerMinute,
+      logging_enabled: loggingEnabled,
+      notification_phone: notificationPhone,
+      preferred_language: preferredLanguage,
     }
     if (rawEmbeddingsKey) {
       shared.embeddings_api_key = encrypt(rawEmbeddingsKey)

@@ -52,6 +52,7 @@ export function EditorHeader() {
     saving,
     activating,
     canActivate,
+    issues,
     save,
     setStatus,
     deleteFlow,
@@ -81,7 +82,7 @@ export function EditorHeader() {
           aria-label="Flow name"
           className="min-w-[120px] max-w-[340px] rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-bold leading-tight tracking-tight text-foreground outline-none transition-colors hover:bg-muted focus:border-primary focus:bg-transparent focus:shadow-[0_0_0_3px_var(--primary-soft)]"
         />
-        <StatusChip status={state.status} />
+        <InteractiveStatusButton />
         {dirty && (
           <span
             className="inline-flex shrink-0 items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-amber-300"
@@ -93,7 +94,7 @@ export function EditorHeader() {
           </span>
         )}
 
-        {/* ---- right: runs · delete · activate · save ---- */}
+        {/* ---- right: runs · delete · save ---- */}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <Button
             variant="ghost"
@@ -115,40 +116,6 @@ export function EditorHeader() {
             <Trash2 className="h-3.5 w-3.5" />
             Delete
           </Button>
-          {state.status === "active" ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void setStatus("draft")}
-              disabled={activating}
-            >
-              {activating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <PauseCircle className="h-3.5 w-3.5" />
-              )}
-              Pause
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void setStatus("active")}
-              disabled={activating || !canActivate}
-              title={
-                !canActivate
-                  ? "Fix the issues below before activating"
-                  : undefined
-              }
-            >
-              {activating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <PlayCircle className="h-3.5 w-3.5" />
-              )}
-              Activate
-            </Button>
-          )}
           <Button onClick={() => void save()} disabled={saving} size="sm">
             {saving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -174,32 +141,69 @@ export function EditorHeader() {
   );
 }
 
-function StatusChip({ status }: { status: BuilderState["status"] }) {
-  const cfg = {
-    draft: {
-      // Neutral, not amber — amber is reserved for the adjacent
-      // "Edited" dirty signal, so the two don't read as the same alert.
-      cls: "border-border bg-muted text-muted-foreground",
-      label: "Draft",
-    },
-    active: {
-      cls: "border-emerald-600/40 bg-emerald-500/10 text-emerald-300",
-      label: "Active",
-    },
-    archived: {
-      cls: "border-border bg-muted/50 text-muted-foreground",
-      label: "Archived",
-    },
-  }[status];
+function InteractiveStatusButton() {
+  const { state, activating, canActivate, setStatus, issues } = useFlowEditor();
+
+  if (state.status === "active") {
+    return (
+      <button
+        type="button"
+        disabled={activating}
+        onClick={() => void setStatus("draft")}
+        title="Flow ko pause karne ke liye click karein"
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-all",
+          "border-emerald-600/40 bg-emerald-500/10 text-emerald-300 hover:bg-red-500/10 hover:text-red-300 hover:border-red-500/40",
+          "group",
+        )}
+      >
+        {activating ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <>
+            <CircleDot className="h-3 w-3 fill-emerald-400 text-emerald-400 group-hover:fill-red-400 group-hover:text-red-400" />
+            <span className="group-hover:hidden">Active</span>
+            <span className="hidden group-hover:inline">Pause Flow</span>
+          </>
+        )}
+      </button>
+    );
+  }
+
+  // Draft or Archived
+  const errorCount = issues.filter((i) => i.severity === "error").length;
+
   return (
-    <span
+    <button
+      type="button"
+      disabled={activating || !canActivate}
+      onClick={() => void setStatus("active")}
+      title={
+        !canActivate
+          ? `Pehle niche diye gaye ${errorCount} errors fix karein tabhi active kar sakte hain`
+          : "Flow ko active karne ke liye click karein"
+      }
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium",
-        cfg.cls,
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-all",
+        canActivate
+          ? "border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-emerald-500/10 hover:text-emerald-300 hover:border-emerald-500/40"
+          : "border-border bg-muted/50 text-muted-foreground cursor-not-allowed opacity-60",
       )}
     >
-      <CircleDot className="h-3 w-3" />
-      {cfg.label}
-    </span>
+      {activating ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : (
+        <>
+          <CircleDot className={cn("h-3 w-3", canActivate ? "text-amber-400" : "text-muted-foreground")} />
+          <span>Draft (Click to Activate)</span>
+          {!canActivate && (
+            <span className="ml-1 rounded bg-red-500/20 px-1 py-0.2 text-[9px] font-bold text-red-300">
+              {errorCount} Err
+            </span>
+          )}
+        </>
+      )}
+    </button>
   );
 }
+

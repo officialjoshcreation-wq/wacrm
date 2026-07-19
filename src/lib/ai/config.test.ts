@@ -27,6 +27,8 @@ const ROW = {
   auto_reply_enabled: false,
   auto_reply_max_per_conversation: 3,
   embeddings_api_key: null,
+  notification_phone: null,
+  preferred_language: 'auto',
 }
 
 describe('loadAiConfig requireActive', () => {
